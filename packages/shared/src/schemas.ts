@@ -75,6 +75,23 @@ export const updateProfileSchema = z.object({
     .optional(),
 });
 
+export const mfaCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app");
+
+export const mfaEnrollSchema = z.object({
+  friendlyName: z
+    .string()
+    .trim()
+    .min(2, "Device label must be at least 2 characters")
+    .max(50, "Device label must be 50 characters or fewer")
+    .regex(/^[a-zA-Z0-9 ._-]+$/, "Use letters, numbers, spaces, dots, hyphens, or underscores")
+    .default("Authenticator App"),
+});
+
+export const mfaFactorIdSchema = z.string().trim().uuid("Invalid MFA factor ID");
+
 export const createListingSchema = z.object({
   title: z.string().trim().min(5, "Headline must be at least 5 characters").max(120),
   tagline: z

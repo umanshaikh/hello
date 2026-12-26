@@ -4,14 +4,19 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProfileSettingsForm } from "@/components/dashboard/profile-settings-form";
+import { MfaManager } from "@/components/auth/mfa-manager";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { getAuthenticatedSession } from "@/modules/auth/authorization";
+import { getAuthenticatedSession, isPrivilegedRole } from "@/modules/auth/authorization";
+import { getMfaSecurityState } from "@/modules/auth/mfa-actions";
 
 export const metadata = { title: "Buyer Settings" };
 
 export default async function BuyerSettingsPage() {
-  const session = await getAuthenticatedSession();
-  const supabase = await createServerSupabaseClient();
+  const [session, mfaState, supabase] = await Promise.all([
+    getAuthenticatedSession(),
+    getMfaSecurityState(),
+    createServerSupabaseClient(),
+  ]);
 
   const { data: profile } =
     supabase && session
@@ -54,38 +59,33 @@ export default async function BuyerSettingsPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle className="text-base">Account roles</CardTitle></CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {(session?.roles ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">Sign in to inspect assigned roles.</p>
-            ) : (
-              (session?.roles ?? []).map((role) => (
-                <Badge key={role} variant="navy" className="uppercase">{role}</Badge>
-              ))
-            )}
-          </CardContent>
-        </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldAlert className="h-4 w-4 text-brand-600" />
+            Multi-Factor Authentication (TOTP)
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <MfaManager
+            state={mfaState}
+            isPrivileged={isPrivilegedRole(session?.roles ?? [])}
+          />
+        </CardContent>
+      </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldAlert className="h-4 w-4 text-brand-600" />
-              MFA Security Level
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1.5 text-sm text-slate-600">
-            <p>
-              Current session:{" "}
-              <strong className="text-navy-900">{session?.aal ?? "not signed in"}</strong>
-            </p>
-            <p className="text-xs text-slate-500">
-              Submitting, countering, or accepting purchase offers strictly requires MFA (AAL2).
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader><CardTitle className="text-base">Account roles</CardTitle></CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {(session?.roles ?? []).length === 0 ? (
+            <p className="text-sm text-slate-500">Sign in to inspect assigned roles.</p>
+          ) : (
+            (session?.roles ?? []).map((role) => (
+              <Badge key={role} variant="navy" className="uppercase">{role}</Badge>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

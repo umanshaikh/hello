@@ -1,8 +1,12 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MfaManager } from "@/components/auth/mfa-manager";
+import { getMfaSecurityState } from "@/modules/auth/mfa-actions";
 
 export const metadata = { title: "Admin — Settings" };
 
-export default function AdminSettingsPage() {
+export default async function AdminSettingsPage() {
+  const mfaState = await getMfaSecurityState();
+
   return (
     <div className="space-y-6">
       <div>
@@ -11,6 +15,13 @@ export default function AdminSettingsPage() {
           Security posture summary and monetization policy switches (configured via environment &amp; DB).
         </p>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Administrator MFA (TOTP)</CardTitle></CardHeader>
+        <CardContent>
+          <MfaManager state={mfaState} isPrivileged />
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>

@@ -12,21 +12,16 @@ import {
 import { getAppUrl } from "@/lib/env";
 import { checkRateLimit, extractClientIp, hashRateLimitKey } from "@/lib/rate-limit";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { toSafeAuthErrorMessage } from "@/modules/auth/authorization";
+import {
+  requiresMfaChallenge,
+  sanitizeRedirectPath,
+  toSafeAuthErrorMessage,
+} from "@/modules/auth/policies";
 
 export interface AuthActionState {
   status: "idle" | "success" | "error";
   message?: string;
   fieldErrors?: Record<string, string>;
-}
-
-function getSafeRedirectPath(raw: FormDataEntryValue | null): string {
-  const value = typeof raw === "string" ? raw : "";
-  // Prevent open redirects: allow only single-slash relative paths
-  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\")) {
-    return value;
-  }
-  return "/dashboard/seller";
 }
 
 async function getClientIpHash(): Promise<string> {
@@ -87,7 +82,20 @@ export async function loginAction(
     return { status: "error", message: toSafeAuthErrorMessage("login") };
   }
 
-  redirect(getSafeRedirectPath(formData.get("next")));
+  const nextPath = sanitizeRedirectPath(
+    typeof formData.get("next") === "string" ? String(formData.get("next")) : null,
+    "/dashboard/seller",
+  );
+
+  // If the account has a verified MFA factor, require TOTP challenge (AAL2) before entering dashboards/admin
+  const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const currentLevel = aalData?.currentLevel === "aal2" ? "aal2" : "aal1";
+  const nextLevel = aalData?.nextLevel === "aal2" ? "aal2" : "aal1";
+  if (requiresMfaChallenge(currentLevel, nextLevel)) {
+    redirect(`/mfa-challenge?next=${encodeURIComponent(nextPath)}`);
+  }
+
+  redirect(nextPath);
 }
 
 export async function registerAction(
@@ -120,7 +128,10 @@ export async function registerAction(
   if (!rl.allowed) {
     return {
       status: "error",
-      message: "Too many registration attempts. Please try again shortly.",
+      message:
+        rl.backend === "unavailable"
+          ? "Registration rate-limit service is temporarily unavailable. Please try again shortly."
+          : "Too many registration attempts. Please try again shortly.",
     };
   }
 
@@ -189,7 +200,10 @@ export async function forgotPasswordAction(
   if (!rl.allowed) {
     return {
       status: "error",
-      message: "Too many reset requests. Please try again shortly.",
+      message:
+        rl.backend === "unavailable"
+          ? "Password reset rate-limit service is temporarily unavailable. Please try again shortly."
+          : "Too many reset requests. Please try again shortly.",
     };
   }
 
@@ -231,11 +245,37 @@ export async function resetPasswordAction(
     return { status: "error", message: "Please fix the errors below.", fieldErrors };
   }
 
+  const ip = await getClientIpHash();
+  const rl = await checkRateLimit({
+    key: `auth:reset-confirm:${ip}`,
+    limit: 5,
+    windowSeconds: 60,
+  });
+  if (!rl.allowed) {
+    return {
+      status: "error",
+      message:
+        rl.backend === "unavailable"
+          ? "Password update service is temporarily unavailable. Please try again shortly."
+          : "Too many password update attempts. Please wait a minute and try again.",
+    };
+  }
+
   const supabase = await createServerSupabaseClient();
   if (!supabase) {
     return {
       status: "error",
       message: "Supabase authentication is not configured yet.",
+    };
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      status: "error",
+      message: "Your reset session has expired. Please request a new password reset email.",
     };
   }
 
@@ -250,9 +290,12 @@ export async function resetPasswordAction(
     };
   }
 
+  // Revoke other active sessions after a password change
+  await supabase.auth.signOut({ scope: "others" });
+
   return {
     status: "success",
-    message: "Your password has been updated. You can now continue to your dashboard.",
+    message: "Your password has been updated and other active sessions were signed out.",
   };
 }
 

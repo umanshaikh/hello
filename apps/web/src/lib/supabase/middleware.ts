@@ -2,7 +2,8 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicSupabaseConfig } from "@/lib/env";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/admin", "/settings"];
+const PROTECTED_PREFIXES = ["/dashboard", "/admin", "/settings", "/mfa-challenge"];
+const PRIVATE_AUTH_PREFIXES = ["/login", "/register", "/forgot-password", "/reset-password"];
 
 function buildCspHeader(nonce: string): string {
   const isProd = process.env.NODE_ENV === "production";
@@ -45,8 +46,17 @@ export async function updateSession(request: NextRequest) {
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 
-  // Never publicly cache authenticated, admin, or private API responses
-  if (isProtected || pathname.startsWith("/api/v1/documents") || pathname.startsWith("/api/v1/billing")) {
+  const isPrivateAuthPage = PRIVATE_AUTH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
+  // Never publicly cache authenticated, auth-flow, admin, or private API responses
+  if (
+    isProtected ||
+    isPrivateAuthPage ||
+    pathname.startsWith("/api/v1/documents") ||
+    pathname.startsWith("/api/v1/billing")
+  ) {
     response.headers.set("Cache-Control", "private, no-store, max-age=0");
   }
 

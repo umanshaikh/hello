@@ -1,10 +1,15 @@
+import Link from "next/link";
 import { ShieldAlert, Info } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { buttonVariants } from "@/components/ui/button";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   canPerformModeratorAction,
   getAuthenticatedSession,
+  isActiveAccount,
+  isPrivilegedRole,
+  requiresMfaChallenge,
 } from "@/modules/auth/authorization";
 
 export default async function AdminLayout({
@@ -19,20 +24,49 @@ export default async function AdminLayout({
     if (!session) {
       redirect("/login?next=/admin");
     }
-    // STRICT SECURITY: Require BOTH admin/moderator role AND MFA AAL2!
+    // STRICT SECURITY: Require active account, admin/moderator role, AND MFA AAL2!
     if (!canPerformModeratorAction(session)) {
+      const hasRoleButNeedsMfa =
+        isActiveAccount(session) && isPrivilegedRole(session.roles);
+      const hasVerifiedFactor = requiresMfaChallenge(session.aal, session.nextAal);
+
       return (
         <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
           <div className="max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
             <ShieldAlert className="mx-auto h-8 w-8 text-rose-600" />
             <h1 className="mt-3 text-xl font-bold text-navy-900">
-              Admin access denied
+              {hasRoleButNeedsMfa ? "MFA verification required" : "Admin access denied"}
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              Privileged administrative routes strictly require the{" "}
-              <strong>admin</strong> or <strong>moderator</strong> role and
-              verified multi-factor authentication (<code>AAL2</code>).
+              Privileged administrative routes strictly require an active account with the{" "}
+              <strong>admin</strong> or <strong>moderator</strong> role and verified
+              multi-factor authentication (<code>AAL2</code>).
             </p>
+            {hasRoleButNeedsMfa ? (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                {hasVerifiedFactor ? (
+                  <Link
+                    href="/mfa-challenge?next=/admin"
+                    className={buttonVariants({ size: "sm" })}
+                  >
+                    Verify MFA code
+                  </Link>
+                ) : (
+                  <Link
+                    href="/dashboard/seller/settings#mfa"
+                    className={buttonVariants({ size: "sm" })}
+                  >
+                    Set up TOTP MFA
+                  </Link>
+                )}
+                <Link
+                  href="/dashboard/seller"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  Back to dashboard
+                </Link>
+              </div>
+            ) : null}
           </div>
         </div>
       );

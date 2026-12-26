@@ -1,14 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { sanitizeRedirectPath } from "@/modules/auth/policies";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const nextRaw = searchParams.get("next") ?? "/dashboard/seller";
-  const nextPath =
-    nextRaw.startsWith("/") && !nextRaw.startsWith("//") && !nextRaw.includes("\\")
-      ? nextRaw
-      : "/dashboard/seller";
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "/dashboard/seller");
 
   if (code) {
     const supabase = await createServerSupabaseClient();
