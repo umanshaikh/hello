@@ -1,0 +1,21 @@
+{
+  "name": "business-marketplace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Global online business acquisition marketplace (monorepo: modular Next.js web/BFF + private Python FastAPI AI service)",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @bm/web dev",
+    "build": "pnpm --filter @bm/shared build && pnpm --filter @bm/web build",
+    "typecheck": "pnpm --filter @bm/shared typecheck && pnpm --filter @bm/web typecheck",
+    "lint": "pnpm --filter @bm/web lint",
+    "test": "pnpm --filter @bm/web test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "supabase": "^3.8.0"
+  }
+}
